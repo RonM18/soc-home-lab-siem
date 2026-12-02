@@ -32,3 +32,39 @@ Build a virtualized Security Operations Center (SOC) home lab to practice log in
 * **Verification:** Confirmed real-time ingestion of Linux `sudo` and authentication events inside Splunk (`index=main host=soc-siem-home-lab`).
 <img width="1297" height="846" alt="Screenshot 2026-11-17 at 11 02 51 PM" src="https://github.com/user-attachments/assets/d9c01573-4820-4350-8c20-6c2999b14047" />
 <img width="1911" height="1077" alt="Screenshot 2026-11-17 at 10 46 13 PM" src="https://github.com/user-attachments/assets/bb8b40ea-122a-4040-ae4a-d248616363a4" />
+Here is an example of my first successful logging of my ubuntu VM.
+
+#### Phase 1: Red Team Attacker Setup (Kali Linux ARM64)
+
+#### Objective
+
+Deploy an isolated **Kali Linux (ARM64)** virtual machine in VMware Fusion on Apple Silicon to act as the external Red Team attacker node. Separating the attacker and target across distinct VMs generates realistic network telemetry (src_ip -> dest_ip) for SIEM ingestion and detection engineering in Splunk. 
+
+#### Lab Architecture
+
+* **Host Machine:** macOS (Apple Silicon M2 Max, 16GB RAM) running **Splunk Enterprise** (SIEM Receiver)
+* **Blue Team Target (VM 1):** Ubuntu Server ARM64 running **Splunk Universal Forwarder** (monitoring /var/log/auth.log)
+* **Red Team Attacker (VM 2):** Kali Linux ARM64 (kali-linux-2026.3-installer-arm64.iso)
+* **Virtual Network:** VMware Fusion NAT / Host-Only subnet enabling isolated VM-to-VM traffic
+
+#### Deployment & Troubleshooting Log
+
+##### 1. Virtual Machine Provisioning
+
+* Downloaded the official kali-linux-2026.3-installer-arm64.iso image from Kali.org.
+* **Roadblock & Resolution:** VMware Fusion's standard "Install from disc or image" wizard hung while auto-detecting the ARM64 ISO metadata (leaving the *Continue* button disabled). Bypassed the auto-detect hang by creating a **Custom Virtual Machine** configured for **Debian 12.x 64-bit Arm**, allocating a 20GB virtual NVMe disk (/dev/nvme0n1), and manually mounting the Kali ISO via the virtual **CD/DVD (SATA)** drive settings.
+* <img width="1426" height="933" alt="Screenshot 2026-12-01 at 10 59 59 PM" src="https://github.com/user-attachments/assets/28392529-2ca9-4c0d-9710-a53ff15d668f" />
+<img width="1024" height="669" alt="image (1)" src="https://github.com/user-attachments/assets/225c68ab-5084-4707-b48d-88f9f1ca042f" />
+
+
+##### 2. OS Installation & Partitioning
+
+* Booted into the Kali installer, configured a non-root operator account, and partitioned /dev/nvme0n1 using guided single-partition ext4 + swap layout.
+* Installed the default Xfce desktop environment and core Kali toolset (nmap, hydra, etc.).
+
+##### 3. Post-Install Hygiene & Next Steps
+
+* [ ] Disconnect the virtual CD/DVD ISO image in VMware settings and take a clean baseline VMware snapshot (Kali-Clean-Base).
+* [ ] Verify virtual network subnet alignment (ip a) and ICMP reachability (ping) between Kali (VM 2) and Ubuntu Server (VM 1).
+* [ ] Execute controlled reconnaissance (nmap) and SSH authentication tests (hydra) from Kali to validate real-time alert ingestion in Splunk.
+* [ ] <img width="1283" height="826" alt="Screenshot 2026-12-01 at 11 23 16 PM" src="https://github.com/user-attachments/assets/9d4c6e7e-b809-41f5-af59-a8055d8a7b62" />
