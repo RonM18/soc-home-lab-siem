@@ -68,3 +68,57 @@ Deploy an isolated **Kali Linux (ARM64)** virtual machine in VMware Fusion on Ap
 * [ ] Verify virtual network subnet alignment (ip a) and ICMP reachability (ping) between Kali (VM 2) and Ubuntu Server (VM 1).
 * [ ] Execute controlled reconnaissance (nmap) and SSH authentication tests (hydra) from Kali to validate real-time alert ingestion in Splunk.
 * [ ] <img width="1283" height="826" alt="Screenshot 2026-12-01 at 11 23 16 PM" src="https://github.com/user-attachments/assets/9d4c6e7e-b809-41f5-af59-a8055d8a7b62" />
+## Detection Lab 1: SSH Failed Login Simulation & Detection
+
+### Objective
+Verify end-to-end log ingestion from the monitored Ubuntu Server endpoint into Splunk Enterprise by simulating unauthorized SSH authentication attempts from a Kali Linux attacker VM.
+
+### Lab Architecture Flow
+`Kali Linux (Attacker VM)` ➔ **SSH Brute-Force Attempt (Port 22)** ➔ `Ubuntu Server (Target Endpoint)` ➔ **Splunk Universal Forwarder (`/var/log/auth.log`)** ➔ `Splunk Enterprise SIEM (macOS Host)`
+
+---
+
+### 1. Attack Simulation (Red Team)
+From the Kali Linux VM, I verified network reachability and initiated failed SSH login attempts against a non-existent user (`fakeuser`) on the Ubuntu target:
+
+```bash
+# Verify connectivity to target endpoint
+ping -c 3 <UBUNTU_TARGET_IP>
+
+# Simulate unauthorized SSH authentication attempts
+ssh fakeuser@<UBUNTU_TARGET_IP>
+```
+
+---
+
+### 2. Telemetry & Log Ingestion
+* **Log Source:** `/var/log/auth.log`
+* **Forwarding Mechanism:** Splunk Universal Forwarder configured as a `systemd` service forwarding to Splunk Enterprise on port `9997`.
+
+---
+
+### 3. SIEM Detection Query (Blue Team)
+In Splunk Web (`Search & Reporting`), I ran the following SPL query to isolate failed authentication events:
+
+```spl
+index=* "Failed password"
+```
+
+#### Detection Analysis & Key Findings
+* **Event Trigger:** `sshd` logged `Failed password for invalid user fakeuser` inside `/var/log/auth.log`.
+* <img width="1913" height="1027" alt="Screenshot 2026-12-01 at 11 45 45 PM" src="https://github.com/user-attachments/assets/377d35d3-62dd-477b-8193-afd6103ee65f" />
+* **Indicators of Compromise (IoCs):**
+  * **Source IP:** Kali Linux VM IP address
+  * **Target Account:** `fakeuser` (invalid user enumeration)
+  * **Protocol / Port:** SSH (TCP/22)
+* **MITRE ATT&CK Mapping:** `T1110` – Brute Force
+* <img width="1913" height="1027" alt="PNG image" src="https://github.com/user-attachments/assets/0400d51b-5fc9-404a-a826-ccc87d4648d7" />
+Here is a successful alert of the failed login from my kali machine
+
+
+---
+
+### 4. Troubleshooting Notes
+* **Splunk Boot-Start:** Required stopping the `splunkd` daemon (`splunk stop`) before enabling `systemd` persistence (`splunk enable boot-start`), then restarting the service.
+* **Shell Syntax (`zsh`):** Ensured angle brackets (`< >`) around placeholder IPs were omitted to prevent `zsh` redirection parse errors.
+
