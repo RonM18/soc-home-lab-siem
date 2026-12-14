@@ -122,3 +122,95 @@ Here is a successful alert of the failed login from my kali machine
 * **Splunk Boot-Start:** Required stopping the `splunkd` daemon (`splunk stop`) before enabling `systemd` persistence (`splunk enable boot-start`), then restarting the service.
 * **Shell Syntax (`zsh`):** Ensured angle brackets (`< >`) around placeholder IPs were omitted to prevent `zsh` redirection parse errors.
 
+Phase 1.2: Network Reconnaissance & Service Enumeration (Nmap)
+
+
+Objective
+
+Simulate external network reconnaissance (MITRE ATT&CK T1046: Network Service Discovery) from the Kali Linux Red Team VM against the Ubuntu Blue Team server, and verify how port scanning versus service banner grabbing appears in Splunk SIEM logs.
+
+Attack Execution (Red Team — Kali Linux)
+
+• Target IP: 192.168.35.129 (Ubuntu Server ARM64)
+• Timestamp: 2026-12-13 21:36 – 21:37 PST
+
+1. Baseline Port Discovery
+<img width="982" height="556" alt="download" src="https://github.com/user-attachments/assets/415d8b70-426d-42da-b49e-b5cfeb79dfeb" />
+bash
+nmap 192.168.35.129
+Use code with caution.
+• Result: Scanned the top 1,000 TCP ports in 0.63s. Reported 999 closed tcp ports (reset) and 1 open port: 22/tcp (ssh).
+• Telemetry Observation: A basic TCP port probe checks port state without completing an application-layer handshake, generating minimal host-level authentication logs.
+
+2. Service & Version Enumeration
+
+bash
+nmap -sV 192.168.35.129
+Use code with caution.
+• Result: Completed in 0.75s and fingerprinted the exact service and OS details:
+	• Port / Service: 22/tcp open ssh
+	• Version: OpenSSH 10.2p1 Ubuntu 2ubuntu3.8 (Ubuntu Linux; protocol 2.0)
+	• MAC Vendor: VMware (00:0C:29:3F:2C:35)
+
+SIEM Detection & Analysis (Blue Team — Splunk Enterprise)
+<img width="1758" height="909" alt="Screenshot 2026-12-13 at 9 42 50 PM" src="https://github.com/user-attachments/assets/dbf694f4-bf25-40f6-84a7-2d809b96a6e0" />
+
+• Log Source: /var/log/auth.log (ingested via Splunk Universal Forwarder)
+• Detection Query (SPL):
+spl
+index=main source="/var/log/auth.log" "sshd"
+| table _time, host, process, _raw
+Use code with caution.
+• Key Findings:
+	• Unlike the default nmap scan, nmap -sV established a TCP connection to port 22 to grab the SSH protocol banner and abruptly disconnected.
+	• This left an observable footprint in /var/log/auth.log at 21:37 (banner exchange / incomplete identification string from the Kali source IP), proving that active service enumeration can be detected at the host level even before a login attempt occurs.
+
+Security Takeaways & Next Steps
+
+• Attack Surface Validation: Confirmed only SSH (22/tcp) is exposed on the Ubuntu target, establishing a clean baseline before deploying containerized services.
+• Next Step: Escalate from reconnaissance to credential access (MITRE ATT&CK T1110: Brute Force) using hydra against port 22/tcp, and engineer a threshold-based Splunk alert to detect rapid authentication failures.
+
+
+
+Phase 1.3: SSH Brute-Force Simulation & SIEM Detection (Hydra)
+Objective
+
+Simulate an external SSH credential brute-force attack (MITRE ATT&CK T1110.001: Password Guessing) from the Kali Linux Red Team VM against the Ubuntu Blue Team server, analyze OpenSSH's built-in IPv4 rate-limiting behavior (srclimit_penalise), and engineer a threshold-based SIEM detection query in Splunk.
+
+Attack Execution (Red Team — Kali Linux)
+<img width="1000" height="666" alt="download (1)" src="https://github.com/user-attachments/assets/33dc26cb-1847-48ee-bb7c-26fb4168bc6a" />
+
+
+• Target: ssh://192.168.35.129 (Port 22/tcp)
+• Timestamp: 2026-12-13 21:58 PST
+• Command Executed:
+bash
+hydra -l admin -P ~/Documents/rockyou.txt -t 4 -vV ssh://192.168.35.129
+Use code with caution.
+• Parameters:
+	• -l admin: Targeted non-existent administrative account to generate invalid-user authentication telemetry.
+	• -P ~/Documents/rockyou.txt: Custom 11-entry password dictionary.
+	• -t 4: Configured 4 parallel worker tasks to simulate concurrent connection attempts.
+• Outcome: Executed all 11 authentication attempts (0 valid password found), generating rapid sequential SSH connection and authentication failure events.
+
+SIEM Detection & Analysis (Blue Team — Splunk Enterprise)
+<img width="1763" height="927" alt="Screenshot 2026-12-13 at 10 04 34 PM" src="https://github.com/user-attachments/assets/2d298fdd-9e1b-44d4-8807-7881f1582764" />
+
+
+• Log Source: /var/log/auth.log (via Splunk Universal Forwarder)
+• Observed Telemetry:
+	1. Invalid user admin & Failed password: Logged each unsuccessful credential guess alongside Kali's source IP and ephemeral port.
+	2. OpenSSH Rate-Limiting (srclimit_penalise: ipv4): Because Hydra opened 4 concurrent threads rapidly, OpenSSH triggered its native per-source IPv4 connection penalty—demonstrating host-level throttling against unauthenticated connection floods.
+• Detection Query (SPL):
+spl
+index=main source="/var/log/auth.log" ("Failed password" OR "Invalid user" OR "srclimit_penalise")
+| rex field=_raw "from (?<src_ip>\d+\.\d+\.\d+\.\d+)"
+| stats count as attempt_count, values(process) as processes by src_ip
+| where attempt_count >= 5
+Use code with caution.
+
+Security Takeaways & Next Steps
+
+• Defense-in-Depth Validation: Confirmed that Splunk ingests both application-level authentication failures and daemon-level rate-limiting events (srclimit_penalise) in real time.
+• Phase 1 Complete: Baseline network reconnaissance (nmap) and brute-force (hydra) telemetry are now verified and documented.
+• Next Milestone (Phase 2): Take a clean VMware snapshot of Ubuntu Server, install Docker Engine, and deploy a containerized Cowrie SSH/Telnet Honeypot to capture full attacker post-exploitation commands safely.
