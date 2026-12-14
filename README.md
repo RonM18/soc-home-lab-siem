@@ -122,7 +122,7 @@ Here is a successful alert of the failed login from my kali machine
 * **Splunk Boot-Start:** Required stopping the `splunkd` daemon (`splunk stop`) before enabling `systemd` persistence (`splunk enable boot-start`), then restarting the service.
 * **Shell Syntax (`zsh`):** Ensured angle brackets (`< >`) around placeholder IPs were omitted to prevent `zsh` redirection parse errors.
 
-Phase 1.2: Network Reconnaissance & Service Enumeration (Nmap)
+### Phase 1.2: Network Reconnaissance & Service Enumeration (Nmap)
 
 
 Objective
@@ -172,7 +172,7 @@ Security Takeaways & Next Steps
 
 
 
-Phase 1.3: SSH Brute-Force Simulation & SIEM Detection (Hydra)
+### Phase 1.3: SSH Brute-Force Simulation & SIEM Detection (Hydra)
 Objective
 
 Simulate an external SSH credential brute-force attack (MITRE ATT&CK T1110.001: Password Guessing) from the Kali Linux Red Team VM against the Ubuntu Blue Team server, analyze OpenSSH's built-in IPv4 rate-limiting behavior (srclimit_penalise), and engineer a threshold-based SIEM detection query in Splunk.
